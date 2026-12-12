@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import random
 import tempfile
 import subprocess
@@ -24,12 +26,19 @@ class Generator:
         'polygon': [8, 600],}
 
     def __init__(self):
-        response = requests.get('http://netrunnerdb.com/api/2.0/public/cards')
-        self.cards = response.json()['data']
-        self.image_url_template = response.json()['imageUrlTemplate'].replace('{code}', '{0}');
+        retries = Retry(
+            total=2,
+            backoff_factor=1,
+            status_forcelist=(429, 500, 502, 503, 504),
+            raise_on_status=False,
+        )
+        with requests.Session() as session:
+            session.mount('https://', HTTPAdapter(max_retries=retries))
+            cards = self.fetch_metadata(session, 'cards')
+            self.packs = self.fetch_metadata(session, 'packs')['data']
 
-        response = requests.get('https://netrunnerdb.com/api/2.0/public/packs');
-        self.packs = response.json()['data']
+        self.cards = cards['data']
+        self.image_url_template = cards['imageUrlTemplate'].replace('{code}', '{0}')
 
         # Note: Also update useNrdb.ts on frontend!!
         self.formats = { \
@@ -67,6 +76,12 @@ class Generator:
             'neo': date(2024, 1, 13),
             'startup': date(2024, 1, 13),
         }
+
+    @staticmethod
+    def fetch_metadata(session, resource):
+        response = session.get(f'https://netrunnerdb.com/api/2.0/public/{resource}', timeout=30)
+        response.raise_for_status()
+        return response.json()
 
     def packs_in_cycles(self, cycle_codes):
         return [p['code'] for p in self.packs if p['cycle_code'] in cycle_codes]

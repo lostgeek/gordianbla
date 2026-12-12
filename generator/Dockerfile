@@ -46,11 +46,9 @@ RUN pip install --no-cache-dir -r /app/generator/requirements.txt
 # Ensure run script is executable
 RUN chmod +x /app/generator/run-generation.sh
 
-# Set the job's PATH so cron can find primitive in /usr/local/bin.
+# Create the log file and schedule daily generation at 3 AM UTC.
 RUN touch /var/log/cron.log \
-    && printf '%s\n' \
-       'PATH=/usr/local/bin:/usr/bin:/bin' \
-       '0 3 * * * root cd /app/generator && ./run-generation.sh >> /var/log/cron.log 2>&1' \
+    && printf '%s\n' '0 3 * * * root /app/generator/run-generation.sh >> /var/log/cron.log 2>&1' \
        > /etc/cron.d/generator-cron \
     && chmod 0644 /etc/cron.d/generator-cron
 
